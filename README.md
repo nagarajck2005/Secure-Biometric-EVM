@@ -30,7 +30,7 @@ Arduino Uno, ESP32-CAM, fingerprint sensor, Arduino IDE, C/C++ and EEPROM.
 
 ## Source code and credits
 
-Firmware release is pending privacy and third-party license review. The camera implementation contains Espressif copyright and Apache-2.0 notices. A possible intermediate source is [ESP32-OV3660-Camera](https://github.com/abbuba/ESP32-OV3660-Camera), but its exact relationship and redistribution permissions have not been verified.
+The Arduino Uno firmware is available in [firmware/UNO_EVM_WITH_CAMERA_FIXED](firmware/UNO_EVM_WITH_CAMERA_FIXED/). The public copy replaces the original administrative PIN with a nonfunctional placeholder and uses fictional voter labels. It has not been recompiled or hardware-tested after redaction. ESP32-CAM firmware release remains pending third-party license review. The camera implementation contains Espressif copyright and Apache-2.0 notices. A possible intermediate source is [ESP32-OV3660-Camera](https://github.com/abbuba/ESP32-OV3660-Camera), and its camera_index.h matches the archived file byte for byte. The upstream repository does not declare a repository-wide license, so the full camera module is not redistributed here.
 
 Passwords, administrative credentials, personal voter records and biometric data are excluded from this public repository.
 
