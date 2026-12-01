@@ -1,0 +1,1269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Secure EVM — Phase 1 Simulation</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@700;900&family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet"/>
+<style>
+:root {
+  --bg:#060a10; --panel:#0c1220; --panel2:#0f1a28;
+  --border:#1a2a3a; --green:#00ff88; --green-d:#00cc6a;
+  --red:#ff3344; --blue:#38bdf8; --amber:#f59e0b;
+  --purple:#a78bfa; --text:#c8d8e8; --dim:#4a6070;
+  --lcd-bg:#061006; --lcd:#00ff44;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{
+  background:var(--bg); color:var(--text);
+  font-family:'Rajdhani',sans-serif;
+  min-height:100vh; overflow-x:hidden;
+}
+body::before{
+  content:''; position:fixed; inset:0; pointer-events:none; z-index:9999;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,255,136,.012) 2px,rgba(0,255,136,.012) 4px);
+}
+body::after{
+  content:''; position:fixed; inset:0; pointer-events:none; z-index:0;
+  background-image:linear-gradient(rgba(56,189,248,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(56,189,248,.03) 1px,transparent 1px);
+  background-size:44px 44px;
+}
+
+/* ── HEADER ── */
+.header{
+  position:relative; z-index:1;
+  text-align:center; padding:22px 16px 16px;
+  border-bottom:1px solid var(--border);
+  background:linear-gradient(180deg,#0a0f1e,var(--bg));
+}
+.header h1{
+  font-family:'Orbitron',monospace; font-size:clamp(13px,2.4vw,21px);
+  font-weight:900; color:var(--green); letter-spacing:3px;
+  text-shadow:0 0 24px rgba(0,255,136,.5);
+}
+.header p{font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--dim);letter-spacing:4px;margin-top:5px;}
+.badge{
+  display:inline-block; margin-top:8px;
+  background:rgba(0,255,136,.1); border:1px solid var(--green);
+  color:var(--green); font-size:10px; font-family:'Share Tech Mono',monospace;
+  letter-spacing:3px; padding:3px 14px; border-radius:20px;
+}
+
+/* ── LAYOUT ── */
+.wrap{position:relative;z-index:1;max-width:1060px;margin:0 auto;padding:20px;}
+.cols{display:grid;grid-template-columns:1fr 320px;gap:18px;align-items:start;}
+@media(max-width:760px){.cols{grid-template-columns:1fr;}}
+
+/* ── PAGES ── */
+.page{display:none;}
+.page.active{display:block;animation:fadeUp .35s ease;}
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+
+/* ── PANEL ── */
+.panel{
+  background:var(--panel); border:1px solid var(--border);
+  border-radius:12px; padding:20px; position:relative; overflow:hidden;
+}
+.panel::before{
+  content:''; position:absolute; top:0;left:0;right:0;height:2px;
+  background:linear-gradient(90deg,transparent,var(--blue),transparent); opacity:.35;
+}
+.panel.g::before{background:linear-gradient(90deg,transparent,var(--green),transparent);opacity:.6;}
+.panel.r::before{background:linear-gradient(90deg,transparent,var(--red),transparent);opacity:.6;}
+.panel.a::before{background:linear-gradient(90deg,transparent,var(--amber),transparent);opacity:.6;}
+.panel.p::before{background:linear-gradient(90deg,transparent,var(--purple),transparent);opacity:.6;}
+
+.ptitle{
+  font-family:'Share Tech Mono',monospace; font-size:9px;
+  letter-spacing:3px; color:var(--dim); margin-bottom:14px;
+  display:flex;align-items:center;gap:8px;
+}
+.ptitle::after{content:'';flex:1;height:1px;background:var(--border);}
+
+/* ── LCD ── */
+.lcd{
+  background:var(--lcd-bg); border:2px solid #1a3a1a; border-radius:8px;
+  padding:14px 18px; margin-bottom:18px;
+  font-family:'Share Tech Mono',monospace; position:relative;
+  box-shadow:0 0 18px rgba(0,255,68,.1),inset 0 0 18px rgba(0,0,0,.6);
+}
+.lcd::before{
+  content:'LCD 16×2'; position:absolute;top:-8px;left:12px;
+  background:var(--panel);padding:0 6px;font-size:8px;color:var(--dim);letter-spacing:2px;
+}
+.lcd-ln{
+  font-size:14px;color:var(--lcd);letter-spacing:2px;line-height:1.9;
+  text-shadow:0 0 7px rgba(0,255,68,.7);min-height:21px;white-space:pre;overflow:hidden;
+}
+.cursor{
+  display:inline-block;width:9px;height:15px;background:var(--lcd);
+  animation:blink 1s infinite;vertical-align:middle;margin-left:2px;
+}
+@keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0}}
+
+/* ── LEDs ── */
+.leds{display:flex;gap:14px;align-items:center;margin-bottom:16px;}
+.led-g{display:flex;flex-direction:column;align-items:center;gap:5px;}
+.led{width:20px;height:20px;border-radius:50%;background:#111;border:2px solid #222;transition:all .3s;}
+.led.on-g{background:var(--green);border-color:var(--green-d);box-shadow:0 0 10px var(--green),0 0 22px rgba(0,255,136,.4);}
+.led.on-r{background:var(--red);border-color:#aa1122;box-shadow:0 0 10px var(--red),0 0 22px rgba(255,51,68,.4);}
+.led.on-a{background:var(--amber);border-color:#c97806;box-shadow:0 0 10px var(--amber),0 0 22px rgba(245,158,11,.4);}
+.ll{font-family:'Share Tech Mono',monospace;font-size:8px;color:var(--dim);}
+.buz{font-size:16px;filter:grayscale(1);transition:filter .3s;}
+.buz.on{filter:none;animation:shk .25s infinite;}
+@keyframes shk{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}
+
+/* ── KEYPAD ── */
+.kpad{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-bottom:14px;}
+.key{
+  background:var(--panel2);border:1px solid var(--border);border-radius:8px;
+  padding:11px 0;text-align:center;font-family:'Share Tech Mono',monospace;
+  font-size:15px;font-weight:700;color:var(--text);cursor:pointer;
+  transition:all .15s;user-select:none;
+}
+.key:hover{border-color:var(--blue);color:var(--blue);background:#0d1a28;}
+.key:active,.key.pressed{background:#0a2540;border-color:var(--green);color:var(--green);transform:scale(.93);box-shadow:0 0 8px rgba(0,255,136,.3);}
+.key.ak{color:var(--amber);border-color:#221a00;}
+.key.ak:hover{border-color:var(--amber);background:#150f00;}
+.kbtns{display:flex;gap:8px;margin-top:4px;}
+
+/* ── VOTER ID DISPLAY ── */
+.vid{
+  font-family:'Share Tech Mono',monospace;font-size:26px;color:var(--green);
+  text-align:center;letter-spacing:8px;padding:12px;
+  background:rgba(0,255,136,.03);border:1px solid rgba(0,255,136,.15);
+  border-radius:8px;min-height:54px;margin-bottom:12px;
+  text-shadow:0 0 9px rgba(0,255,136,.5);
+}
+
+/* ── FINGERPRINT ── */
+.fp{
+  display:flex;flex-direction:column;align-items:center;padding:22px 16px;
+  background:var(--panel2);border:1px solid var(--border);border-radius:10px;
+  cursor:pointer;transition:all .3s;user-select:none;margin-bottom:14px;
+}
+.fp:hover{border-color:var(--green);}
+.fp-ico{font-size:52px;transition:all .3s;filter:grayscale(.7);}
+.fp.scanning .fp-ico{filter:none;animation:fpp .7s infinite;}
+.fp.ok .fp-ico,.fp.fail .fp-ico{filter:none;}
+@keyframes fpp{0%,100%{transform:scale(1);filter:drop-shadow(0 0 4px #00ff88)}50%{transform:scale(1.1);filter:drop-shadow(0 0 14px #00ff88)}}
+.fp-st{font-family:'Share Tech Mono',monospace;font-size:11px;letter-spacing:2px;margin-top:10px;color:var(--dim);transition:color .3s;}
+.fp.scanning .fp-st{color:var(--amber);}
+.fp.ok .fp-st{color:var(--green);}
+.fp.fail .fp-st{color:var(--red);}
+.fp-hint{font-size:10px;color:var(--dim);margin-top:5px;font-family:'Share Tech Mono',monospace;}
+
+/* ── FACE CAM ── */
+.fcam{
+  display:flex;flex-direction:column;align-items:center;padding:22px 16px;
+  background:var(--panel2);border:1px solid var(--border);border-radius:10px;
+  cursor:pointer;transition:all .3s;user-select:none;margin-bottom:14px;
+}
+.fcam:hover{border-color:var(--purple);}
+.cambox{
+  width:110px;height:90px;background:#030308;border-radius:8px;
+  border:2px solid #151520;display:flex;align-items:center;justify-content:center;
+  font-size:36px;position:relative;overflow:hidden;transition:border-color .3s;
+}
+.cambox::after{
+  content:'REC';position:absolute;top:6px;right:6px;
+  font-family:'Share Tech Mono',monospace;font-size:8px;color:var(--red);
+  opacity:0;transition:opacity .3s;
+}
+.fcam.scanning .cambox{border-color:var(--purple);}
+.fcam.scanning .cambox::after{opacity:1;animation:recblink 1s infinite;}
+@keyframes recblink{0%,49%{opacity:1}50%,100%{opacity:0}}
+.fcam.ok .cambox{border-color:var(--green);}
+.fcam.fail .cambox{border-color:var(--red);}
+.fst{font-family:'Share Tech Mono',monospace;font-size:11px;letter-spacing:2px;margin-top:10px;color:var(--dim);}
+.fcam.scanning .fst{color:var(--purple);}
+.fcam.ok .fst{color:var(--green);}
+.fcam.fail .fst{color:var(--red);}
+
+/* ── CANDIDATES ── */
+.cands{display:flex;flex-direction:column;gap:9px;}
+.cand{
+  display:flex;align-items:center;gap:12px;padding:11px 14px;
+  background:var(--panel2);border:1px solid var(--border);border-radius:9px;
+  transition:all .25s;
+}
+.cand.sel-able{cursor:pointer;}
+.cand.sel-able:hover{border-color:var(--blue);background:#0b1525;}
+.cand.sel{border-color:var(--green);background:rgba(0,255,136,.05);}
+.cn{font-family:'Share Tech Mono',monospace;font-size:17px;font-weight:700;color:var(--dim);width:22px;text-align:center;}
+.cand.sel .cn{color:var(--green);}
+.ci{flex:1;}
+.cname{font-size:14px;font-weight:700;color:var(--text);}
+.cand.sel .cname{color:var(--green);}
+.cparty{font-size:10px;color:var(--dim);font-family:'Share Tech Mono',monospace;}
+.vbar-w{width:55px;height:5px;background:#0d1820;border-radius:3px;overflow:hidden;}
+.vbar{height:100%;border-radius:3px;transition:width .5s;}
+.vcnt{font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--dim);min-width:18px;text-align:right;}
+
+/* ── CONFIRM BOX ── */
+.cfm{
+  background:rgba(0,255,136,.04);border:1px solid var(--green);
+  border-radius:10px;padding:18px;text-align:center;display:none;margin-top:14px;
+}
+.cfm.show{display:block;animation:fadeUp .3s;}
+.cfm-t{font-family:'Share Tech Mono',monospace;font-size:13px;color:var(--green);margin-bottom:14px;letter-spacing:1px;}
+.cfm-btns{display:flex;gap:10px;justify-content:center;}
+
+/* ── SUCCESS SCREEN ── */
+.succ{
+  display:none;flex-direction:column;align-items:center;
+  padding:36px 20px;text-align:center;
+}
+.succ.show{display:flex;animation:fadeUp .5s;}
+.succ-ico{font-size:72px;animation:pulse 1.2s infinite;}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.1)}}
+.succ-t{font-family:'Orbitron',monospace;font-size:22px;color:var(--green);margin-top:18px;letter-spacing:3px;text-shadow:0 0 20px rgba(0,255,136,.6);}
+.succ-sub{font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--dim);margin-top:8px;letter-spacing:2px;}
+.tx{
+  font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--purple);
+  margin-top:14px;background:rgba(167,139,250,.1);border:1px solid rgba(167,139,250,.3);
+  padding:8px 14px;border-radius:6px;word-break:break-all;max-width:380px;
+}
+
+/* ── REJECTED SCREEN ── */
+.rej{
+  display:none;flex-direction:column;align-items:center;
+  padding:36px 20px;text-align:center;
+}
+.rej.show{display:flex;animation:fadeUp .4s;}
+.rej-ico{font-size:72px;}
+.rej-t{font-family:'Orbitron',monospace;font-size:20px;color:var(--red);margin-top:18px;letter-spacing:3px;text-shadow:0 0 20px rgba(255,51,68,.6);}
+.rej-sub{font-family:'Share Tech Mono',monospace;font-size:12px;color:var(--dim);margin-top:8px;letter-spacing:1px;}
+.rej-reason{
+  margin-top:16px;background:rgba(255,51,68,.08);border:1px solid rgba(255,51,68,.3);
+  border-radius:8px;padding:10px 18px;
+  font-family:'Share Tech Mono',monospace;font-size:12px;color:var(--red);
+}
+
+/* ── STEP BAR ── */
+.steps{
+  display:flex;border-radius:9px;overflow:hidden;
+  border:1px solid var(--border);margin-bottom:18px;
+}
+.step{
+  flex:1;padding:9px 4px;text-align:center;
+  font-family:'Share Tech Mono',monospace;font-size:9px;letter-spacing:1px;
+  color:var(--dim);background:var(--panel2);border-right:1px solid var(--border);
+  transition:all .3s;
+}
+.step:last-child{border-right:none;}
+.step .sico{font-size:14px;margin-bottom:3px;}
+.step.active{color:var(--green);background:rgba(0,255,136,.07);}
+.step.done{color:var(--green-d);background:rgba(0,255,136,.04);}
+.step.done::after{content:'✓';display:block;font-size:9px;margin-top:1px;}
+.step.err{color:var(--red);background:rgba(255,51,68,.07);}
+
+/* ── DB TABLE ── */
+.dbt{width:100%;border-collapse:collapse;}
+.dbt th{font-family:'Share Tech Mono',monospace;font-size:9px;letter-spacing:2px;color:var(--dim);padding:6px 8px;text-align:left;border-bottom:1px solid var(--border);}
+.dbt td{font-family:'Share Tech Mono',monospace;font-size:12px;color:var(--text);padding:8px;border-bottom:1px solid #0d1820;transition:all .3s;}
+.vr.active td{background:rgba(0,255,136,.05);}
+.vr.voted td{opacity:.4;}
+.vbd{display:inline-block;background:rgba(0,255,136,.1);border:1px solid var(--green);color:var(--green);font-size:8px;padding:1px 6px;border-radius:10px;letter-spacing:1px;}
+.pbd{display:inline-block;background:rgba(245,158,11,.1);border:1px solid var(--amber);color:var(--amber);font-size:8px;padding:1px 6px;border-radius:10px;letter-spacing:1px;}
+
+/* ── LOG ── */
+.slog{
+  background:#030508;border:1px solid #0d1820;border-radius:8px;
+  padding:10px;height:150px;overflow-y:auto;
+  font-family:'Share Tech Mono',monospace;font-size:10px;
+}
+.slog::-webkit-scrollbar{width:3px;}
+.slog::-webkit-scrollbar-track{background:#0d1117;}
+.slog::-webkit-scrollbar-thumb{background:#1a2a3a;border-radius:2px;}
+.le{padding:2px 0;border-bottom:1px solid #0a0f18;}
+.lt{color:var(--dim);margin-right:7px;}
+.lm.ok{color:var(--green);}
+.lm.err{color:var(--red);}
+.lm.info{color:var(--blue);}
+.lm.warn{color:var(--amber);}
+
+/* ── BTNS ── */
+.btn{
+  padding:10px 18px;border:1px solid;border-radius:8px;
+  font-family:'Share Tech Mono',monospace;font-size:11px;letter-spacing:2px;
+  cursor:pointer;transition:all .2s;background:transparent;
+}
+.btn-g{color:var(--green);border-color:var(--green);}
+.btn-g:hover{background:rgba(0,255,136,.1);box-shadow:0 0 10px rgba(0,255,136,.25);}
+.btn-r{color:var(--red);border-color:var(--red);}
+.btn-r:hover{background:rgba(255,51,68,.1);}
+.btn-a{color:var(--amber);border-color:var(--amber);}
+.btn-a:hover{background:rgba(245,158,11,.1);}
+
+/* ── RPi terminal ── */
+.rterm{
+  background:#020508;border-radius:6px;padding:10px;
+  font-family:'Share Tech Mono',monospace;font-size:10px;
+  border:1px solid #0d1a0d;line-height:1.7;
+}
+.rterm div{transition:color .4s;}
+
+/* ── results ── */
+.rg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;}
+.rc{background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:12px;text-align:center;}
+.rv{font-family:'Orbitron',monospace;font-size:22px;color:var(--green);}
+.rl{font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--dim);letter-spacing:2px;margin-top:4px;}
+
+/* ── page title ── */
+.pg-title{
+  font-family:'Orbitron',monospace;font-size:16px;font-weight:700;
+  color:var(--green);text-align:center;margin-bottom:4px;letter-spacing:2px;
+}
+.pg-sub{
+  font-family:'Share Tech Mono',monospace;font-size:10px;
+  color:var(--dim);text-align:center;letter-spacing:2px;margin-bottom:18px;
+}
+
+/* ── progress dots ── */
+.pdots{display:flex;justify-content:center;gap:8px;margin-bottom:20px;}
+.dot{width:28px;height:4px;border-radius:2px;background:var(--border);transition:all .3s;}
+.dot.on{background:var(--green);box-shadow:0 0 6px var(--green);}
+.dot.done{background:var(--green-d);}
+.dot.err{background:var(--red);}
+
+/* ── RESET MODAL ── */
+.modal-overlay{
+  display:none;position:fixed;inset:0;z-index:10000;
+  background:rgba(0,0,0,.75);backdrop-filter:blur(4px);
+  align-items:center;justify-content:center;
+}
+.modal-overlay.show{display:flex;animation:fadeUp .2s ease;}
+.modal-box{
+  background:var(--panel);border:1px solid var(--red);border-radius:14px;
+  padding:28px 32px;max-width:380px;width:90%;text-align:center;
+  box-shadow:0 0 40px rgba(255,51,68,.25),0 0 80px rgba(255,51,68,.1);
+  position:relative;
+}
+.modal-box::before{
+  content:'';position:absolute;top:0;left:0;right:0;height:2px;
+  background:linear-gradient(90deg,transparent,var(--red),transparent);opacity:.8;
+  border-radius:14px 14px 0 0;
+}
+.modal-ico{font-size:44px;margin-bottom:12px;}
+.modal-title{
+  font-family:'Orbitron',monospace;font-size:16px;font-weight:700;
+  color:var(--red);letter-spacing:2px;margin-bottom:8px;
+  text-shadow:0 0 14px rgba(255,51,68,.5);
+}
+.modal-msg{
+  font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--dim);
+  letter-spacing:1px;line-height:1.7;margin-bottom:22px;
+}
+.modal-msg span{color:var(--amber);}
+.modal-btns{display:flex;gap:10px;justify-content:center;}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="header">
+  <h1>⚡ SECURE EVM SYSTEM</h1>
+  <p>FINGERPRINT + FACE RECOGNITION + BLOCKCHAIN</p>
+  <div class="badge">◆ AI BIOMETRIC SYSTEM — LIVE ◆</div>
+  <button class="btn btn-r" style="margin-top:10px;font-size:10px;letter-spacing:2px;padding:7px 22px;" onclick="resetVotingData()">🗑️ RESET ALL DATA</button>
+</div>
+
+<div class="wrap">
+<div class="cols">
+
+<!-- ══════════════ LEFT COLUMN — PAGES ══════════════ -->
+<div>
+
+  <!-- Progress dots -->
+  <div class="pdots">
+    <div class="dot" id="d1"></div>
+    <div class="dot" id="d2"></div>
+    <div class="dot" id="d3"></div>
+    <div class="dot" id="d4"></div>
+    <div class="dot" id="d5"></div>
+  </div>
+
+  <!-- Step bar -->
+  <div class="steps">
+    <div class="step" id="st1"><div class="sico">🪪</div>VOTER ID</div>
+    <div class="step" id="st2"><div class="sico">🔏</div>FINGER</div>
+    <div class="step" id="st3"><div class="sico">📷</div>FACE</div>
+    <div class="step" id="st4"><div class="sico">🗳️</div>VOTE</div>
+    <div class="step" id="st5"><div class="sico">⛓️</div>CHAIN</div>
+  </div>
+
+  <!-- ══ PAGE 1: VOTER ID ══ -->
+  <div class="page active" id="pg1">
+    <div class="panel g">
+      <div class="pg-title">🪪 STEP 1 — VOTER IDENTIFICATION</div>
+      <div class="pg-sub">ENTER YOUR 4-DIGIT VOTER ID</div>
+
+      <div class="lcd">
+        <div class="lcd-ln" id="l1a">SECURE EVM v1.0  </div>
+        <div class="lcd-ln" id="l1b">ENTER VOTER ID:<span class="cursor"></span></div>
+      </div>
+
+      <div class="leds">
+        <div class="led-g"><div class="led" id="led-g"></div><div class="ll">GREEN</div></div>
+        <div class="led-g"><div class="led" id="led-r"></div><div class="ll">RED</div></div>
+        <div class="led-g"><div class="led" id="led-a"></div><div class="ll">PROC</div></div>
+        <div class="led-g"><div class="buz" id="buz">🔊</div><div class="ll">BUZZER</div></div>
+        <div style="margin-left:auto;font-family:'Share Tech Mono';font-size:9px;color:var(--dim);text-align:right;">
+          ARDUINO MEGA<br><span style="color:var(--amber)" id="ard-st">● READY</span>
+        </div>
+      </div>
+
+      <div class="vid" id="vid">_ _ _ _</div>
+
+      <div class="ptitle">4×4 MATRIX KEYPAD</div>
+      <div class="kpad" id="kp1">
+        <div class="key" onclick="kp('1')">1</div>
+        <div class="key" onclick="kp('2')">2</div>
+        <div class="key" onclick="kp('3')">3</div>
+        <div class="key ak" onclick="kp('A')">A</div>
+        <div class="key" onclick="kp('4')">4</div>
+        <div class="key" onclick="kp('5')">5</div>
+        <div class="key" onclick="kp('6')">6</div>
+        <div class="key ak" onclick="kp('B')">B</div>
+        <div class="key" onclick="kp('7')">7</div>
+        <div class="key" onclick="kp('8')">8</div>
+        <div class="key" onclick="kp('9')">9</div>
+        <div class="key ak" onclick="kp('C')">C</div>
+        <div class="key ak" onclick="kp('*')">*</div>
+        <div class="key" onclick="kp('0')">0</div>
+        <div class="key ak" onclick="kp('#')">#</div>
+        <div class="key ak" onclick="kp('D')">D</div>
+      </div>
+      <div class="kbtns">
+        <button class="btn btn-r" style="flex:1;font-size:10px;" onclick="kp('CLR')">⌫ CLEAR</button>
+        <button class="btn btn-g" style="flex:1;font-size:10px;" onclick="kp('#')">✓ ENTER</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ PAGE 2: FINGERPRINT ══ -->
+  <div class="page" id="pg2">
+    <div class="panel g">
+      <div class="pg-title">🔏 STEP 2 — FINGERPRINT AUTHENTICATION</div>
+      <div class="pg-sub">R307 SENSOR — ARDUINO MEGA</div>
+
+      <div class="lcd">
+        <div class="lcd-ln" id="l2a">PLACE FINGER ON  </div>
+        <div class="lcd-ln" id="l2b">SENSOR NOW...    </div>
+      </div>
+
+      <div class="leds">
+        <div class="led-g"><div class="led" id="led-g2"></div><div class="ll">GREEN</div></div>
+        <div class="led-g"><div class="led" id="led-r2"></div><div class="ll">RED</div></div>
+        <div class="led-g"><div class="led" id="led-a2"></div><div class="ll">PROC</div></div>
+        <div class="led-g"><div class="buz" id="buz2">🔊</div><div class="ll">BUZZER</div></div>
+        <div style="margin-left:auto;font-family:'Share Tech Mono';font-size:9px;color:var(--dim);text-align:right;">
+          ARDUINO MEGA<br><span style="color:var(--amber)" id="ard-st2">● SCANNING</span>
+        </div>
+      </div>
+
+      <!-- voter info card -->
+      <div id="fp-voter-info" style="background:rgba(0,255,136,.05);border:1px solid rgba(0,255,136,.2);border-radius:8px;padding:10px 14px;margin-bottom:14px;display:flex;align-items:center;gap:12px;">
+        <div style="font-size:28px;">👤</div>
+        <div>
+          <div style="font-family:'Share Tech Mono';font-size:12px;color:var(--green);" id="fp-vname">VOTER NAME</div>
+          <div style="font-family:'Share Tech Mono';font-size:10px;color:var(--dim);" id="fp-vid">ID: ----</div>
+        </div>
+        <div style="margin-left:auto;font-family:'Share Tech Mono';font-size:10px;color:var(--amber);" id="fp-att">ATTEMPT 1/3</div>
+      </div>
+
+      <div class="fp" id="fp" onclick="doFP()">
+        <div class="fp-ico" id="fp-ico">👆</div>
+        <div class="fp-st" id="fp-st">WAITING FOR FINGER...</div>
+        <div class="fp-hint">CLICK TO SIMULATE FINGERPRINT SCAN</div>
+      </div>
+
+      <!-- fail buttons shown only on error state -->
+      <div id="fp-retry-area" style="display:none;text-align:center;margin-top:10px;">
+        <button class="btn btn-r" onclick="fpRetry()" style="font-size:10px;">↺ TRY AGAIN</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ PAGE 3: FACE RECOGNITION ══ -->
+  <div class="page" id="pg3">
+    <div class="panel p">
+      <div class="pg-title">📷 STEP 3 — FACE RECOGNITION</div>
+      <div class="pg-sub">RASPBERRY PI 4 — OpenCV + face_recognition</div>
+
+      <div class="lcd">
+        <div class="lcd-ln" id="l3a">LOOK AT CAMERA   </div>
+        <div class="lcd-ln" id="l3b">STAY STILL...    </div>
+      </div>
+
+      <div class="leds">
+        <div class="led-g"><div class="led" id="led-g3"></div><div class="ll">GREEN</div></div>
+        <div class="led-g"><div class="led" id="led-r3"></div><div class="ll">RED</div></div>
+        <div class="led-g"><div class="led" id="led-a3" style="background:var(--amber);border-color:#d97706;box-shadow:0 0 10px var(--amber)"></div><div class="ll">PROC</div></div>
+        <div class="led-g"><div class="buz" id="buz3">🔊</div><div class="ll">BUZZER</div></div>
+        <div style="margin-left:auto;font-family:'Share Tech Mono';font-size:9px;color:var(--purple);text-align:right;">
+          RASPBERRY PI 4<br><span id="rpi-st3">● ACTIVE</span>
+        </div>
+      </div>
+
+      <div id="face-voter-info" style="background:rgba(167,139,250,.05);border:1px solid rgba(167,139,250,.2);border-radius:8px;padding:10px 14px;margin-bottom:14px;display:flex;align-items:center;gap:12px;">
+        <div style="font-size:28px;">🧑</div>
+        <div>
+          <div style="font-family:'Share Tech Mono';font-size:12px;color:var(--purple);" id="fc-vname">VOTER NAME</div>
+          <div style="font-family:'Share Tech Mono';font-size:10px;color:var(--dim);">FINGERPRINT VERIFIED ✓</div>
+        </div>
+        <div style="margin-left:auto;font-family:'Share Tech Mono';font-size:10px;color:var(--amber);" id="fc-att">ATTEMPT 1/2</div>
+      </div>
+
+      <div class="fcam" id="fcam" onclick="doFace()">
+        <div class="cambox" id="cambox">😐</div>
+        <div class="fst" id="fst">CLICK TO OPEN WEBCAM</div>
+      </div>
+      <div style="font-family:'Share Tech Mono';font-size:9px;color:var(--dim);text-align:center;margin-top:4px;">
+        🐍 PYTHON · OpenCV · face_recognition · Flask API
+      </div>
+
+      <div id="face-retry-area" style="display:none;text-align:center;margin-top:10px;">
+        <button class="btn btn-r" onclick="faceRetry()" style="font-size:10px;">↺ TRY AGAIN</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ PAGE 4: VOTING ══ -->
+  <div class="page" id="pg4">
+    <div class="panel a">
+      <div class="pg-title">🗳️ STEP 4 — CAST YOUR VOTE</div>
+      <div class="pg-sub" id="vote-pg-sub">BOTH BIOMETRICS VERIFIED</div>
+
+      <div class="lcd">
+        <div class="lcd-ln" id="l4a">SELECT CANDIDATE </div>
+        <div class="lcd-ln" id="l4b">1-A 2-B 3-C 4-N  </div>
+      </div>
+
+      <div class="leds">
+        <div class="led-g"><div class="led on-g" id="led-g4"></div><div class="ll">GREEN</div></div>
+        <div class="led-g"><div class="led" id="led-r4"></div><div class="ll">RED</div></div>
+        <div class="led-g"><div class="led" id="led-a4"></div><div class="ll">PROC</div></div>
+        <div class="led-g"><div class="buz" id="buz4">🔊</div><div class="ll">BUZZER</div></div>
+        <div style="margin-left:auto;font-family:'Share Tech Mono';font-size:9px;color:var(--green);text-align:right;">
+          AUTH VERIFIED<br><span style="color:var(--green)">✓ UNLOCKED</span>
+        </div>
+      </div>
+
+      <div style="background:rgba(0,255,136,.04);border:1px solid rgba(0,255,136,.2);border-radius:8px;padding:10px 14px;margin-bottom:14px;display:flex;align-items:center;gap:12px;">
+        <div style="font-size:24px;">✅</div>
+        <div>
+          <div style="font-family:'Share Tech Mono';font-size:12px;color:var(--green);" id="vote-vname">VOTER</div>
+          <div style="font-family:'Share Tech Mono';font-size:10px;color:var(--dim);">FINGERPRINT ✓ &nbsp; FACE ✓ &nbsp; AUTHORIZED</div>
+        </div>
+      </div>
+
+      <div class="ptitle">CANDIDATES — SELECT 1 TO 4</div>
+      <div class="cands" id="cand-list"></div>
+
+      <div class="cfm" id="cfm">
+        <div class="cfm-t" id="cfm-t">CONFIRM YOUR VOTE?</div>
+        <div class="cfm-btns">
+          <button class="btn btn-g" onclick="confirmVote()">✓ CONFIRM (#)</button>
+          <button class="btn btn-r" onclick="cancelVote()">✗ CANCEL (*)</button>
+        </div>
+      </div>
+
+      <div style="margin-top:12px;display:flex;gap:8px;">
+        <button class="btn btn-g" style="flex:1;font-size:10px;" onclick="kpVote('#')">✓ CONFIRM #</button>
+        <button class="btn btn-r" style="flex:1;font-size:10px;" onclick="kpVote('*')">✗ CANCEL *</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ PAGE 5: BLOCKCHAIN SUCCESS ══ -->
+  <div class="page" id="pg5">
+    <div class="panel g">
+      <div class="succ" id="succ-screen">
+        <div class="succ-ico">✅</div>
+        <div class="succ-t">VOTE RECORDED!</div>
+        <div class="succ-sub" id="succ-name">YOUR VOTE HAS BEEN CAST</div>
+        <div class="tx" id="tx-hash">TX: 0x...</div>
+        <div style="margin-top:8px;font-family:'Share Tech Mono';font-size:10px;color:var(--dim);">
+          ⛓️ STORED ON ETHEREUM BLOCKCHAIN
+        </div>
+        <button class="btn btn-a" style="margin-top:24px;" onclick="resetAll()">↺ NEXT VOTER</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ PAGE 6: REJECTED ══ -->
+  <div class="page" id="pg6">
+    <div class="panel r">
+      <div class="rej show" id="rej-screen">
+        <div class="rej-ico">🚫</div>
+        <div class="rej-t">ACCESS DENIED</div>
+        <div class="rej-sub" id="rej-name">AUTHENTICATION FAILED</div>
+        <div class="rej-reason" id="rej-reason">REASON: UNKNOWN</div>
+        <button class="btn btn-a" style="margin-top:24px;" onclick="resetAll()">↺ TRY AGAIN</button>
+      </div>
+    </div>
+  </div>
+
+</div><!-- end left col -->
+
+<!-- ══════════════ RIGHT COLUMN ══════════════ -->
+<div style="display:flex;flex-direction:column;gap:16px;">
+
+  <!-- RPi Status -->
+  <div class="panel">
+    <div class="ptitle">RASPBERRY PI 4 — NODE</div>
+    <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px;">
+      <div style="font-size:28px;">🖥️</div>
+      <div>
+        <div style="font-family:'Share Tech Mono';font-size:10px;color:var(--purple);" id="rpi-st">● IDLE</div>
+        <div style="font-family:'Share Tech Mono';font-size:9px;color:var(--dim);margin-top:3px;">OpenCV 4.8 · face_recognition · Web3.py</div>
+      </div>
+    </div>
+    <div class="rterm">
+      <div id="rt1" style="color:var(--dim);">$ python app.py</div>
+      <div id="rt2" style="color:#1a3a1a;">[INFO] Flask server → http://127.0.0.1:5000</div>
+      <div id="rt3" style="color:#1a3a1a;">[INFO] face_recognition loaded OK</div>
+      <div id="rt4" style="color:#1a3a1a;">[INFO] votes.json + voters.json ready</div>
+      <div id="rt5" style="color:var(--dim);">Waiting for voter verification...</div>
+    </div>
+  </div>
+
+  <!-- Voter DB -->
+  <div class="panel">
+    <div class="ptitle">VOTER DATABASE</div>
+    <table class="dbt">
+      <thead><tr><th>ID</th><th>NAME</th><th>STATUS</th></tr></thead>
+      <tbody id="vdb">
+        <tr class="vr" data-id="1901"><td>1901</td><td>Demo Voter 1</td><td><span class="pbd">PENDING</span></td></tr>
+        <tr class="vr" data-id="1902"><td>1902</td><td>Demo Voter 2</td><td><span class="pbd">PENDING</span></td></tr>
+        <tr class="vr" data-id="1903"><td>1903</td><td>Demo Voter 3</td><td><span class="pbd">PENDING</span></td></tr>
+        <tr class="vr" data-id="1904"><td>1904</td><td>Demo Voter 4</td><td><span class="pbd">PENDING</span></td></tr>
+      </tbody>
+    </table>
+    <div style="margin-top:8px;font-family:'Share Tech Mono';font-size:9px;color:var(--dim);">
+      VALID IDs: 1901 · 1902 · 1903 · 1904
+    </div>
+  </div>
+
+  <!-- Vote Tally -->
+  <div class="panel a">
+    <div class="ptitle">LIVE VOTE TALLY</div>
+    <div class="cands" id="tally"></div>
+    <div class="rg">
+      <div class="rc"><div class="rv" id="tv">0</div><div class="rl">TOTAL VOTES</div></div>
+      <div class="rc"><div class="rv" id="tr">4</div><div class="rl">REGISTERED</div></div>
+    </div>
+  </div>
+
+  <!-- System Log -->
+  <div class="panel">
+    <div class="ptitle">SYSTEM LOG</div>
+    <div class="slog" id="slog"></div>
+    <button class="btn btn-r" style="margin-top:8px;width:100%;font-size:10px;" onclick="document.getElementById('slog').innerHTML='';addLog('Log cleared','info');">CLEAR LOG</button>
+    <button class="btn btn-a" 
+style="margin-top:8px;width:100%;font-size:10px;" 
+onclick="resetVotingData()">
+↺ RESET ALL DATA
+</button>
+  </div>
+
+</div><!-- end right col -->
+</div><!-- end cols -->
+</div><!-- end wrap -->
+
+<script>
+// ═══════ DATA ═══════
+const voters = {
+  '1901':{ name:'Demo Voter 1', voted:false },
+  '1902':{ name:'Demo Voter 2',  voted:false },
+  '1903':{ name:'Demo Voter 3',  voted:false },
+  '1904':{ name:'Demo Voter 4',   voted:false },
+};
+
+const candidates = [
+  { id:1, name:'Candidate A', party:'PARTY ALPHA',  color:'#38bdf8', votes:0 },
+  { id:2, name:'Candidate B', party:'PARTY BETA',   color:'#a78bfa', votes:0 },
+  { id:3, name:'Candidate C', party:'PARTY GAMMA',  color:'#f59e0b', votes:0 },
+  { id:4, name:'NOTA',        party:'NONE OF ABOVE',color:'#6b7280', votes:0 },
+];
+
+// ═══════ STATE ═══════
+let enteredID = '';
+let currentVoter = null;
+let selCand = null;
+let fpAttempts = 0;
+let faceAttempts = 0;
+let currentPage = 1;
+let t0 = Date.now();
+
+// ═══════ HELPERS ═══════
+function ts(){ const s=Math.floor((Date.now()-t0)/1000); return `[${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}]`; }
+
+function addLog(msg,type='info'){
+  const l=document.getElementById('slog');
+  const d=document.createElement('div'); d.className='le';
+  d.innerHTML=`<span class="lt">${ts()}</span><span class="lm ${type}">${msg}</span>`;
+  l.appendChild(d); l.scrollTop=l.scrollHeight;
+}
+
+function lcd(id1,t1,id2,t2){
+  document.getElementById(id1).textContent=t1.substring(0,16).padEnd(16,' ');
+  document.getElementById(id2).textContent=t2.substring(0,16).padEnd(16,' ');
+}
+
+function led(suffix,color,on){
+  const el=document.getElementById('led-'+color+suffix);
+  if(!el)return;
+  el.className='led'+(on?` on-${color}`:'');
+}
+function allLEDs(suffix,g,r,a){
+  led(suffix,'g',g); led(suffix,'r',r); led(suffix,'a',a);
+}
+
+function buz(sfx,on){
+  const b=document.getElementById('buz'+sfx);
+  if(!b)return;
+  b.className='buz'+(on?' on':'');
+  if(on)setTimeout(()=>b.className='buz',700);
+}
+
+function setPage(n){
+  for(let i=1;i<=6;i++){
+    const p=document.getElementById('pg'+i);
+    if(p) p.className='page'+(i===n?' active':'');
+  }
+  currentPage=n;
+  updateDots();
+}
+
+function setStep(n,st='active'){
+  for(let i=1;i<=5;i++){
+    const el=document.getElementById('st'+i);
+    el.className='step'+(i<n&&st!=='err'?' done':i===n?` ${st}`:'');
+  }
+}
+
+function updateDots(){
+  const map={1:1,2:2,3:3,4:4,5:5,6:5};
+  const active=map[currentPage]||1;
+  for(let i=1;i<=5;i++){
+    const d=document.getElementById('d'+i);
+    d.className='dot'+(i<active?' done':i===active?' on':'');
+  }
+}
+
+function setRPi(msg,color){
+  const el=document.getElementById('rpi-st');
+  el.style.color=color||'var(--purple)';
+  el.textContent='● '+msg;
+}
+
+function rtLog(line,msg,color){
+  const el=document.getElementById('rt'+line);
+  if(el){el.textContent=msg;el.style.color=color;}
+}
+
+function genTX(){
+  let h='0x'; const c='0123456789abcdef';
+  for(let i=0;i<64;i++) h+=c[Math.floor(Math.random()*16)];
+  return h;
+}
+
+// ═══════ TALLY ═══════
+function renderTally(){
+  const t=document.getElementById('tally');
+  const total=candidates.reduce((s,c)=>s+c.votes,0);
+  t.innerHTML='';
+  candidates.forEach(c=>{
+    const pct=total?Math.round(c.votes/total*100):0;
+    const d=document.createElement('div'); d.className='cand';
+    d.innerHTML=`<div class="cn" style="color:${c.color}">${c.id}</div>
+      <div class="ci"><div class="cname" style="font-size:12px;">${c.name}</div>
+      <div class="vbar-w"><div class="vbar" style="width:${pct}%;background:${c.color};"></div></div></div>
+      <div class="vcnt" style="color:${c.color}">${c.votes}</div>`;
+    t.appendChild(d);
+  });
+  document.getElementById('tv').textContent=total;
+}
+
+function renderCandidates(selectable){
+  const list=document.getElementById('cand-list');
+  list.innerHTML='';
+  candidates.forEach(c=>{
+    const d=document.createElement('div');
+    d.className='cand'+(selectable?' sel-able':'')+(selCand===c.id?' sel':'');
+    d.innerHTML=`<div class="cn">${c.id}</div>
+      <div class="ci"><div class="cname">${c.name}</div><div class="cparty">${c.party}</div></div>`;
+    if(selectable) d.onclick=()=>pickCand(c.id);
+    list.appendChild(d);
+  });
+}
+
+function updateDB(id,voted){
+  document.querySelectorAll('.vr').forEach(r=>{
+    if(r.dataset.id===String(id)){
+      r.querySelector('td:last-child').innerHTML=voted?'<span class="vbd">✓ VOTED</span>':'<span class="pbd">PENDING</span>';
+      if(voted) r.classList.add('voted'); else r.classList.remove('voted');
+    }
+  });
+}
+
+// ═══════ PAGE 1: VOTER ID ═══════
+function kp(key){
+  // flash key
+  document.querySelectorAll('#kp1 .key').forEach(k=>{
+    if(k.textContent.trim()===key){ k.classList.add('pressed'); setTimeout(()=>k.classList.remove('pressed'),140); }
+  });
+
+  if(key==='CLR'||key==='*'){ enteredID=''; updateVID(); return; }
+  if(key==='#'){ submitID(); return; }
+  if(/[0-9]/.test(key)&&enteredID.length<4){ enteredID+=key; updateVID(); }
+}
+
+function updateVID(){
+  document.getElementById('vid').textContent=enteredID.padEnd(4,'_').split('').join(' ');
+  lcd('l1a','SECURE EVM v1.0','l1b','ID: '+enteredID+'_');
+}
+
+function submitID(){
+  if(enteredID.length<4){
+    lcd('l1a','INVALID INPUT!','l1b','NEED 4 DIGITS');
+    allLEDs('','false','true','false');
+    led('','r',true); buz('',true);
+    addLog('Invalid ID: '+enteredID,'err');
+    setTimeout(()=>{ led('','r',false); lcd('l1a','SECURE EVM v1.0','l1b','ENTER VOTER ID:'); },2000);
+    return;
+  }
+
+  if(!voters[enteredID]){
+    lcd('l1a','ID NOT FOUND!','l1b','ACCESS DENIED');
+    led('','r',true); buz('',true);
+    addLog('ID '+enteredID+' not registered','err');
+    setStep(1,'err');
+    showRejPage('Voter ID: '+enteredID,'ID NOT FOUND IN DATABASE');
+    return;
+  }
+
+  if(voters[enteredID].voted){
+    lcd('l1a','ALREADY VOTED!','l1b',voters[enteredID].name.substring(0,16));
+    led('','r',true); buz('',true);
+    addLog('Double vote blocked: '+voters[enteredID].name,'err');
+    setStep(1,'err');
+    showRejPage(voters[enteredID].name,'THIS VOTER HAS ALREADY VOTED');
+    return;
+  }
+
+  currentVoter = { id:enteredID, ...voters[enteredID] };
+  addLog('Voter identified: '+currentVoter.name,'ok');
+  lcd('l1a','ID VERIFIED!','l1b',currentVoter.name.substring(0,16));
+  led('','a',true);
+  setStep(1,'done'); setStep(2);
+
+  // highlight active row in DB
+  document.querySelectorAll('.vr').forEach(r=>{
+    r.classList.toggle('active',r.dataset.id===enteredID);
+  });
+
+  setTimeout(()=>{ led('','a',false); goToFP(); }, 1000);
+}
+
+// ═══════ PAGE 2: FINGERPRINT ═══════
+function goToFP(){
+  fpAttempts=0;
+  document.getElementById('fp-vname').textContent=currentVoter.name.toUpperCase();
+  document.getElementById('fp-vid').textContent='ID: '+currentVoter.id;
+  document.getElementById('fp-att').textContent='ATTEMPT 1/3';
+  document.getElementById('fp').className='fp';
+  document.getElementById('fp-ico').textContent='👆';
+  document.getElementById('fp-st').textContent='WAITING FOR FINGER...';
+  document.getElementById('fp-retry-area').style.display='none';
+  lcd('l2a','PLACE FINGER ON','l2b','SENSOR NOW...');
+  allLEDs('2',false,false,true);
+  addLog('Fingerprint module active — awaiting scan','info');
+  setPage(2);
+}
+
+function doFP(){
+  const fp=document.getElementById('fp');
+  if(fp.classList.contains('scanning')) return;
+  fpAttempts++;
+  document.getElementById('fp-att').textContent=`ATTEMPT ${fpAttempts}/3`;
+  fp.className='fp scanning';
+  document.getElementById('fp-st').textContent='SCANNING...';
+  document.getElementById('fp-ico').textContent='👆';
+  lcd('l2a','SCANNING...','l2b','DO NOT MOVE...');
+  allLEDs('2',false,false,true);
+  document.getElementById('fp-retry-area').style.display='none';
+  addLog('Fingerprint scan started — attempt '+fpAttempts,'info');
+
+  setTimeout(()=>{
+    // 85% pass chance
+    const pass = Math.random() > 0.15;
+    if(pass){
+      fp.className='fp ok';
+      document.getElementById('fp-ico').textContent='✅';
+      document.getElementById('fp-st').textContent='MATCH FOUND ✓';
+      lcd('l2a','FINGERPRINT OK! ','l2b','SCORE: 97/100   ');
+      allLEDs('2',true,false,false);
+      addLog('Fingerprint matched ✓ — '+currentVoter.name,'ok');
+      setStep(2,'done'); setStep(3);
+      rtLog(5,'[TRIGGER] Face auth requested — '+currentVoter.name,'var(--amber)');
+      setRPi('FACE RECOGNITION STARTING','var(--purple)');
+      setTimeout(goToFace, 1200);
+    } else {
+      fp.className='fp fail';
+      document.getElementById('fp-ico').textContent='❌';
+      document.getElementById('fp-st').textContent='NO MATCH ✗';
+      lcd('l2a','FP FAILED!      ','l2b',`ATTEMPT ${fpAttempts}/3      `);
+      allLEDs('2',false,true,false);
+      buz('2',true);
+      addLog('Fingerprint mismatch — attempt '+fpAttempts,'err');
+      setStep(2,'err');
+      if(fpAttempts>=3){
+        setTimeout(()=>showRejPage(currentVoter.name,'FINGERPRINT FAILED — 3 ATTEMPTS EXHAUSTED'),1500);
+      } else {
+        document.getElementById('fp-retry-area').style.display='block';
+        setTimeout(()=>allLEDs('2',false,false,false),1200);
+      }
+    }
+  }, 2000);
+}
+
+function fpRetry(){
+  document.getElementById('fp').className='fp';
+  document.getElementById('fp-ico').textContent='👆';
+  document.getElementById('fp-st').textContent='TRY AGAIN...';
+  document.getElementById('fp-retry-area').style.display='none';
+  lcd('l2a','TRY AGAIN...    ','l2b',`ATTEMPT ${fpAttempts+1}/3    `);
+  setStep(2,'active');
+}
+
+// ═══════ PAGE 3: FACE ═══════
+function goToFace(){
+  faceAttempts=0;
+  document.getElementById('fc-vname').textContent=currentVoter.name.toUpperCase();
+  document.getElementById('fc-att').textContent='ATTEMPT 1/2';
+  document.getElementById('fcam').className='fcam';
+  document.getElementById('cambox').textContent='😐';
+  document.getElementById('fst').textContent='CLICK TO SCAN FACE';
+  document.getElementById('face-retry-area').style.display='none';
+  lcd('l3a','LOOK AT CAMERA  ','l3b','STAY STILL...   ');
+  allLEDs('3',false,false,true);
+  setRPi('CAMERA ACTIVE — READY','var(--purple)');
+  rtLog(5,'[INFO] Camera open — waiting for face...','var(--purple)');
+  addLog('Face recognition module active — RPi','info');
+  setPage(3);
+}
+
+async function doFace(){
+  const fc=document.getElementById('fcam');
+  if(fc.classList.contains('scanning')) return;
+  faceAttempts++;
+  document.getElementById('fc-att').textContent=`ATTEMPT ${faceAttempts}/2`;
+  fc.className='fcam scanning';
+  document.getElementById('cambox').textContent='🔍';
+  document.getElementById('fst').textContent='WEBCAM OPENING...';
+  lcd('l3a','OPENING WEBCAM  ','l3b','PLEASE WAIT...  ');
+  document.getElementById('face-retry-area').style.display='none';
+  setRPi('RUNNING verify.py','var(--purple)');
+  rtLog(5,'[PROC] face_encodings() running...','var(--amber)');
+  addLog('Face encoding in progress — attempt '+faceAttempts,'info');
+
+  try {
+    const res  = await fetch('/verify', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({name: currentVoter.name}) });
+    const data = await res.json();
+
+    if(data.status === 'verified'){
+      const dist = (0.27+Math.random()*0.19).toFixed(3); // display only
+      fc.className='fcam ok';
+      document.getElementById('cambox').textContent='😊';
+      document.getElementById('fst').textContent='FACE MATCHED ✓';
+      lcd('l3a','FACE VERIFIED!  ','l3b',`DIST:${dist} PASS`);
+      allLEDs('3',true,false,false);
+      rtLog(5,`[OK] dist=${dist} < 0.500 ✓`,'var(--green)');
+      setRPi('AUTH COMPLETE ✓','var(--green)');
+      addLog(`[SUCCESS] User Verified — ${data.name}`,'ok');
+      // sync local voter to matched face name
+      if(currentVoter) currentVoter.verifiedName = data.name;
+      setStep(3,'done'); setStep(4);
+      setTimeout(goToVote, 1200);
+
+    } else if(data.status === 'already_voted'){
+      fc.className='fcam fail';
+      document.getElementById('cambox').textContent='⚠️';
+      document.getElementById('fst').textContent='ALREADY VOTED ✗';
+      lcd('l3a','ALREADY VOTED!  ','l3b','ACCESS BLOCKED  ');
+      allLEDs('3',false,true,false); buz('3',true);
+      rtLog(5,'[WARNING] Already Voted','var(--amber)');
+      setRPi('DUPLICATE VOTE BLOCKED','var(--red)');
+      addLog(`[WARNING] Already Voted — ${data.name}`,'warn');
+      setStep(3,'err');
+      setTimeout(()=>showRejPage(data.name,'THIS VOTER HAS ALREADY VOTED'),1500);
+
+    } else if(data.status === 'no_face'){
+      fc.className='fcam fail';
+      document.getElementById('cambox').textContent='❓';
+      document.getElementById('fst').textContent='NO FACE DETECTED ✗';
+      lcd('l3a','NO FACE FOUND!  ','l3b',`ATTEMPT ${faceAttempts}/2  `);
+      allLEDs('3',false,true,false); buz('3',true);
+      rtLog(5,'[FAIL] No face detected in frame','var(--red)');
+      setRPi('FACE NOT DETECTED','var(--red)');
+      addLog('No face detected in webcam','err');
+      setStep(3,'err');
+      if(faceAttempts>=2){
+        setTimeout(()=>showRejPage(currentVoter.name,'NO FACE DETECTED — 2 ATTEMPTS EXHAUSTED'),1500);
+      } else {
+        document.getElementById('face-retry-area').style.display='block';
+        setTimeout(()=>allLEDs('3',false,false,false),1200);
+      }
+
+    } else {
+      // denied or no_registered_faces
+      fc.className='fcam fail';
+      document.getElementById('cambox').textContent='❌';
+      document.getElementById('fst').textContent='NO MATCH ✗';
+      lcd('l3a','FACE FAILED!    ','l3b',`ATTEMPT ${faceAttempts}/2`);
+      allLEDs('3',false,true,false); buz('3',true);
+      rtLog(5,'[FAIL] dist > 0.500 threshold','var(--red)');
+      setRPi('FACE AUTH FAILED','var(--red)');
+      addLog('Face recognition failed — attempt '+faceAttempts,'err');
+      setStep(3,'err');
+      if(faceAttempts>=2){
+        setTimeout(()=>showRejPage(currentVoter.name,'FACE RECOGNITION FAILED — 2 ATTEMPTS EXHAUSTED'),1500);
+      } else {
+        document.getElementById('face-retry-area').style.display='block';
+        setTimeout(()=>allLEDs('3',false,false,false),1200);
+      }
+    }
+
+  } catch(err) {
+    fc.className='fcam fail';
+    document.getElementById('cambox').textContent='🔌';
+    document.getElementById('fst').textContent='SERVER ERROR ✗';
+    lcd('l3a','SERVER ERROR!   ','l3b','CHECK app.py    ');
+    allLEDs('3',false,true,false);
+    setRPi('FLASK SERVER ERROR','var(--red)');
+    addLog('Flask server unreachable — is app.py running?','err');
+    setStep(3,'err');
+    console.error('[ERR] /verify call failed:', err);
+    if(faceAttempts>=2){
+      setTimeout(()=>showRejPage(currentVoter.name,'SERVER ERROR — START app.py FIRST'),1500);
+    } else {
+      document.getElementById('face-retry-area').style.display='block';
+    }
+  }
+}
+
+function faceRetry(){
+  document.getElementById('fcam').className='fcam';
+  document.getElementById('cambox').textContent='😐';
+  document.getElementById('fst').textContent='TRY AGAIN...';
+  document.getElementById('face-retry-area').style.display='none';
+  lcd('l3a','TRY AGAIN...    ','l3b',`ATTEMPT ${faceAttempts+1}/2    `);
+  setStep(3,'active');
+}
+
+// ═══════ PAGE 4: VOTE ═══════
+function goToVote(){
+  selCand=null;
+  document.getElementById('vote-vname').textContent=currentVoter.name.toUpperCase()+' — AUTHORIZED';
+  document.getElementById('cfm').className='cfm';
+  renderCandidates(true);
+  lcd('l4a','SELECT CANDIDATE','l4b','1-A 2-B 3-C 4-N ');
+  addLog('Voting interface unlocked — '+currentVoter.name,'ok');
+  setPage(4); setStep(4,'active');
+}
+
+function pickCand(id){
+  selCand=id;
+  const c=candidates.find(x=>x.id===id);
+  renderCandidates(true);
+  lcd('l4a','SELECTED: '+c.name.substring(0,6).padEnd(6),'l4b','PRESS # CONFIRM ');
+  addLog('Candidate '+id+' selected: '+c.name,'info');
+  document.getElementById('cfm').className='cfm show';
+  document.getElementById('cfm-t').textContent='CONFIRM VOTE FOR: '+c.name+' ?';
+}
+
+function kpVote(k){
+  if(k==='#'&&selCand) confirmVote();
+  if(k==='*') cancelVote();
+}
+
+function cancelVote(){
+  selCand=null;
+  document.getElementById('cfm').className='cfm';
+  renderCandidates(true);
+  lcd('l4a','VOTE CANCELLED  ','l4b','SELECT AGAIN...  ');
+  addLog('Vote cancelled by voter','warn');
+}
+
+async function confirmVote(){
+  const c=candidates.find(x=>x.id===selCand);
+  document.getElementById('cfm').className='cfm';
+  lcd('l4a','RECORDING VOTE  ','l4b','SAVING TO JSON..');
+  setRPi('WRITING votes.json','var(--purple)');
+  rtLog(5,'[IO] votes.json → writing...','var(--amber)');
+  addLog('Vote confirmed for: '+c.name,'ok');
+  setStep(4,'done'); setStep(5,'active');
+
+  // Map candidate id → party name (matches votes.json keys)
+  const partyMap = {1:'Party A', 2:'Party B', 3:'Party C', 4:'NOTA'};
+  const party    = partyMap[c.id] || c.name;
+  const voterName = (currentVoter.verifiedName || currentVoter.name);
+
+  try {
+    const res  = await fetch('/vote', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ name: voterName, party })
+    });
+    const data = await res.json();
+
+    if(data.status === 'voted'){
+      const tx=genTX();
+      // update local tally from server response
+      if(data.votes){
+        candidates[0].votes = data.votes['Party A']||0;
+        candidates[1].votes = data.votes['Party B']||0;
+        candidates[2].votes = data.votes['Party C']||0;
+        candidates[3].votes = data.votes['NOTA']||0;
+      } else { c.votes++; }
+      voters[currentVoter.id].voted=true;
+      updateDB(currentVoter.id,true);
+      renderTally();
+      setRPi('VOTE STORED ✓','var(--green)');
+      rtLog(5,'[SUCCESS] Vote Submitted','var(--green)');
+      addLog(`[SUCCESS] Vote Submitted — ${voterName} → ${party}`,'ok');
+      document.getElementById('succ-name').textContent=voterName.toUpperCase()+' — VOTE RECORDED';
+      document.getElementById('tx-hash').textContent='TX: '+tx.substring(0,42)+'...';
+      document.getElementById('succ-screen').className='succ show';
+      setStep(5,'done');
+      setPage(5);
+
+    } else if(data.status === 'already_voted'){
+      addLog('[WARNING] Already Voted — server rejected','warn');
+      showRejPage(voterName,'VOTE ALREADY CAST FOR THIS VOTER');
+
+    } else {
+      addLog('Vote failed: '+data.status,'err');
+      showRejPage(voterName,'VOTE STORAGE ERROR — '+data.status);
+    }
+
+  } catch(err) {
+    addLog('Flask server unreachable during vote submit','err');
+    setRPi('SERVER ERROR','var(--red)');
+    // fallback: save locally
+    c.votes++; voters[currentVoter.id].voted=true;
+    updateDB(currentVoter.id,true); renderTally();
+    const tx=genTX();
+    document.getElementById('succ-name').textContent=currentVoter.name.toUpperCase()+' — VOTE RECORDED (LOCAL)';
+    document.getElementById('tx-hash').textContent='LOCAL TX: '+tx.substring(0,42)+'...';
+    document.getElementById('succ-screen').className='succ show';
+    setStep(5,'done'); setPage(5);
+    console.error('[ERR] /vote call failed:', err);
+  }
+}
+
+// ═══════ REJECT PAGE ═══════
+function showRejPage(name, reason){
+  document.getElementById('rej-name').textContent=name.toUpperCase();
+  document.getElementById('rej-reason').textContent='REASON: '+reason;
+  addLog('ACCESS DENIED — '+reason,'err');
+  setPage(6);
+}
+
+// ═══════ RESET ═══════
+function resetAll(){
+  enteredID=''; currentVoter=null; selCand=null;
+  fpAttempts=0; faceAttempts=0;
+
+  // clear active row highlights
+  document.querySelectorAll('.vr').forEach(r=>r.classList.remove('active'));
+
+  // reset LEDs all pages
+  ['','2','3','4'].forEach(s=>allLEDs(s,false,false,false));
+
+  lcd('l1a','SECURE EVM v1.0','l1b','ENTER VOTER ID:');
+  document.getElementById('vid').textContent='_ _ _ _';
+  setStep(1,'active');
+  setRPi('IDLE — WAITING','var(--purple)');
+  rtLog(5,'Waiting for Arduino signal...','var(--dim)');
+  addLog('Machine reset — ready for next voter','info');
+  setPage(1);
+}
+function openResetModal(){
+  document.getElementById('reset-modal').classList.add('show');
+}
+function closeResetModal(){
+  document.getElementById('reset-modal').classList.remove('show');
+}
+async function confirmReset(){
+  closeResetModal();
+
+  // reset all JS state fully
+  for(let id in voters){ voters[id].voted = false; }
+  candidates.forEach(c => { c.votes = 0; });
+  enteredID=''; currentVoter=null; selCand=null;
+  fpAttempts=0; faceAttempts=0;
+  t0 = Date.now();
+
+  // reset all DOM
+  document.querySelectorAll('.vr').forEach(r=>{
+    r.classList.remove('voted','active');
+    r.querySelector('td:last-child').innerHTML='<span class="pbd">PENDING</span>';
+  });
+  ['','2','3','4'].forEach(s=>allLEDs(s,false,false,false));
+  renderTally();
+  document.getElementById('slog').innerHTML='';
+  document.getElementById('vid').textContent='_ _ _ _';
+  lcd('l1a','SECURE EVM v1.0','l1b','ENTER VOTER ID:');
+  setStep(1,'active');
+  setRPi('IDLE — WAITING','var(--purple)');
+  rtLog(5,'Waiting for Arduino signal...','var(--dim)');
+  setPage(1);
+  addLog('⚠ ALL DATA WIPED — SYSTEM RESET','warn');
+
+  // POST /reset to Flask — resets voters.json + votes.json on server
+  try {
+    const res = await fetch('/reset', { method:'POST' });
+    if(res.ok){
+      addLog('✓ Server voters.json + votes.json reset OK','ok');
+    } else {
+      addLog('Server /reset returned error — manually delete votes.json','err');
+    }
+  } catch(e) {
+    addLog('Server offline — JS reset done. Add /reset to app.py!','warn');
+  }
+}
+function resetVotingData(){ openResetModal(); }
+// ═══════ INIT ═══════
+renderTally();
+updateDots();
+setStep(1,'active');
+addLog('EVM AI Biometric System — LIVE MODE','ok');
+addLog('Step 1: python register.py <name> → enroll voter face','info');
+addLog('Step 2: python app.py → start Flask server on :5000','info');
+addLog('Face step calls /verify API — real webcam + face_recognition','info');
+</script>
+<!-- RESET CONFIRM MODAL -->
+<div class="modal-overlay" id="reset-modal">
+  <div class="modal-box">
+    <div class="modal-ico">⚠️</div>
+    <div class="modal-title">RESET ALL DATA?</div>
+    <div class="modal-msg">
+      This will <span>permanently erase</span> all vote counts,<br>
+      all voter statuses (including who has voted),<br>
+      and the system log.<br><br>
+      <span>This action cannot be undone.</span>
+    </div>
+    <div class="modal-btns">
+      <button class="btn btn-r" style="flex:1;font-size:11px;" onclick="confirmReset()">🗑️ WIPE ALL DATA</button>
+      <button class="btn btn-g" style="flex:1;font-size:11px;" onclick="closeResetModal()">✗ CANCEL</button>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>
