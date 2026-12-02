@@ -1,0 +1,56 @@
+PASS initial ballot locked
+PASS 22 isolated self-checks
+PASS pre-close results hidden
+PASS keypad entry
+PASS keypad clear
+PASS ID accepted
+PASS virtual buzzer pulse
+PASS virtual buzzer stops
+PASS fingerprint scan animation
+PASS fingerprint match
+PASS camera scan animation
+PASS camera communication signal active
+PASS authorized ballot
+PASS booth synchronized
+PASS journal pending
+PASS single recorded ballot
+PASS privacy log has no voter/choice mapping
+PASS duplicate denied
+PASS invalid blocked
+PASS fpMismatch blocked
+PASS sensorFault blocked
+PASS faceMismatch blocked
+PASS cameraFault blocked
+PASS timeout blocked
+PASS storage failure no ballot
+PASS cancel no ballot
+PASS power interruption pending
+PASS journal visible after virtual interruption
+PASS recovery exactly once
+PASS second restart no recount
+PASS fictional registration
+PASS stale scan cancelled on power interruption
+PASS close unlocks aggregate counts only
+PASS closed ballot and registration disabled
+PASS language hi
+PASS localized mobile hi
+PASS language kn
+PASS localized mobile kn
+PASS language en
+PASS localized mobile en
+PASS sound toggle on
+PASS sound toggle off
+PASS fullscreen entered
+PASS fullscreen exited
+PASS reset restores state
+PASS empty count correct
+PASS automatic demo completes
+PASS automatic stop prevents further steps
+PASS responsive 375
+PASS memory responsive 375
+PASS responsive 320
+PASS memory responsive 320
+PASS no runtime JavaScript errors
+PASS no network requests
+PASS no local/session storage
+55/55 browser checks passed.
